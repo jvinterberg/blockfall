@@ -1,5 +1,5 @@
 // Service worker: caches all game files so Blockfall works offline.
-const CACHE_NAME = 'blockfall-v2';
+const CACHE_NAME = 'blockfall-v3';
 const ASSETS = [
   './',
   './index.html',

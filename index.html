@@ -30,7 +30,7 @@
     touch-action: none; overscroll-behavior: none;
   }
   #app {
-    position: fixed; inset: 0;
+    position: fixed; top: 0; left: 0; right: 0; height: 100dvh;
     padding: calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 8px);
     display: flex; flex-direction: column; gap: 10px;
   }
@@ -41,7 +41,10 @@
   .stat small { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .stat b { font-size: 18px; font-variant-numeric: tabular-nums; }
   #pauseBtn { flex: 0 0 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 18px; }
-  main { flex: 1; min-height: 0; display: flex; gap: 10px; justify-content: center; }
+  .standalone #app { height: 100vh; }
+  main { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; gap: 10px; justify-content: center; }
+  #controls { flex: 0 0 auto; }
+  header { flex: 0 0 auto; }
   #boardWrap { position: relative; height: 100%; display: flex; align-items: flex-start; }
   #board { display: block; border-radius: 10px; background: #0e1530; box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0,0,0,.4); }
   aside { display: flex; flex-direction: column; gap: 10px; width: 72px; }
@@ -53,6 +56,27 @@
   #controls [data-act=left]   { grid-column: 1; grid-row: 2; }
   #controls [data-act=right]  { grid-column: 2; grid-row: 2; }
   #controls [data-act=hard]   { grid-column: 3; grid-row: 2; }
+  .progress { height: 3px; border-radius: 2px; background: var(--line); margin-top: 3px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  #levelUp {
+    position: absolute; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none;
+    font-size: 30px; font-weight: 800; letter-spacing: .04em; color: var(--accent);
+    text-shadow: 0 0 18px rgba(110,231,200,.7); opacity: 0;
+  }
+  #levelUp small { display: block; font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: .02em; text-shadow: none; margin-top: 4px; }
+  #levelUp.show { animation: levelPop 1.8s ease-out; }
+  @keyframes levelPop {
+    0% { opacity: 0; transform: scale(.6); }
+    15% { opacity: 1; transform: scale(1.12); }
+    25% { transform: scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-20px); }
+  }
+  #board.flash { animation: boardFlash .6s ease-out; }
+  @keyframes boardFlash {
+    0% { box-shadow: 0 0 0 2px var(--accent), 0 0 40px rgba(110,231,200,.8); }
+    100% { box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0,0,0,.4); }
+  }
   #installHint { display: none; font-size: 12px; color: var(--muted); line-height: 1.5; max-width: 260px; }
   #installHint b { color: var(--text); }
   .browser #installHint { display: block; }
@@ -80,13 +104,14 @@
   <header>
     <div class="stat"><small>Score</small><b id="score">0</b></div>
     <div class="stat"><small>Level</small><b id="level">1</b></div>
-    <div class="stat"><small>Lines</small><b id="lines">0</b></div>
+    <div class="stat"><small>Lines</small><b id="lines">0</b><div class="progress"><i id="levelProgress"></i></div></div>
     <div class="stat"><small>Best</small><b id="best">0</b></div>
     <button id="pauseBtn" aria-label="Pause">❚❚</button>
   </header>
   <main>
     <div id="boardWrap">
       <canvas id="board"></canvas>
+      <div id="levelUp"></div>
       <div id="overlay">
         <h1>Block<span>fall</span></h1>
         <p id="overlayText">Tap = rotate · Drag = move<br>Swipe down fast = drop · Swipe up = hold</p>
@@ -117,6 +142,7 @@ const HIDDEN_ROWS = 2;
 const LOCK_DELAY_MS = 500;
 const MAX_LOCK_RESETS = 15;
 const NEXT_COUNT = 3;
+const LINES_PER_LEVEL = 10;
 
 // Original color palette (fill, highlight)
 const PALETTE = {
@@ -155,6 +181,8 @@ const scoreEl = document.getElementById('score');
 const levelEl = document.getElementById('level');
 const linesEl = document.getElementById('lines');
 const bestEl = document.getElementById('best');
+const levelProgressEl = document.getElementById('levelProgress');
+const levelUpEl = document.getElementById('levelUp');
 
 // ---------- State ----------
 let grid, current, holdType, holdUsed, queue, bag;
@@ -320,7 +348,9 @@ function finishClear() {
   clearingRows = [];
   lines += count;
   score += LINE_SCORES[count] * level;
-  level = Math.floor(lines / 10) + 1;
+  const previousLevel = level;
+  level = Math.floor(lines / LINES_PER_LEVEL) + 1;
+  if (level > previousLevel) showLevelUp();
   updateHud();
   spawnNext();
 }
@@ -333,8 +363,22 @@ function spawnNext() {
   drawSide();
 }
 
+function showLevelUp() {
+  const speedup = Math.round((1 - gravityInterval() / gravityIntervalFor(level - 1)) * 100);
+  levelUpEl.innerHTML = `LEVEL ${level}<small>Faster drop (+${speedup}%) · Points ×${level}</small>`;
+  levelUpEl.classList.remove('show');
+  boardCanvas.classList.remove('flash');
+  void levelUpEl.offsetWidth; // restart CSS animations
+  levelUpEl.classList.add('show');
+  boardCanvas.classList.add('flash');
+}
+
+function gravityIntervalFor(lvl) {
+  return Math.max(40, 1000 * Math.pow(0.82, lvl - 1));
+}
+
 function gravityInterval() {
-  return Math.max(40, 1000 * Math.pow(0.82, level - 1));
+  return gravityIntervalFor(level);
 }
 
 // ---------- Game flow ----------
@@ -383,6 +427,7 @@ function updateHud() {
   scoreEl.textContent = score;
   levelEl.textContent = level;
   linesEl.textContent = lines;
+  levelProgressEl.style.width = ((lines % LINES_PER_LEVEL) / LINES_PER_LEVEL * 100) + '%';
   bestEl.textContent = Math.max(bestScore, score);
 }
 
@@ -677,12 +722,20 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
 window.addEventListener('resize', layout);
+if ('ResizeObserver' in window) {
+  let lastSize = '';
+  new ResizeObserver(entries => {
+    const r = entries[0].contentRect;
+    const size = Math.round(r.width) + 'x' + Math.round(r.height);
+    if (size !== lastSize) { lastSize = size; layout(); }
+  }).observe(document.querySelector('main'));
+}
 window.addEventListener('orientationchange', () => setTimeout(layout, 200));
 
 // ---------- Init ----------
 // Show the "Add to Home Screen" hint only when not running as an installed app
 const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-if (!isStandalone) document.documentElement.classList.add('browser');
+document.documentElement.classList.add(isStandalone ? 'standalone' : 'browser');
 bestScore = readBest();
 score = 0; lines = 0; level = 1;
 updateHud();
