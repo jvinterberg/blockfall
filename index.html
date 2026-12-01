@@ -48,7 +48,14 @@
   .mini { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; text-align: center; }
   .mini small { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
   .mini canvas { display: block; margin: 0 auto; }
-  #controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  #controls { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto auto; gap: 8px; }
+  #controls [data-act=rotate] { grid-column: 3; grid-row: 1; }
+  #controls [data-act=left]   { grid-column: 1; grid-row: 2; }
+  #controls [data-act=right]  { grid-column: 2; grid-row: 2; }
+  #controls [data-act=hard]   { grid-column: 3; grid-row: 2; }
+  #installHint { display: none; font-size: 12px; color: var(--muted); line-height: 1.5; max-width: 260px; }
+  #installHint b { color: var(--text); }
+  .browser #installHint { display: block; }
   #controls button {
     height: 58px; border-radius: 16px; border: 1px solid var(--line);
     background: var(--panel); color: var(--text); font-size: 22px; font-weight: 600;
@@ -84,6 +91,7 @@
         <h1>Block<span>fall</span></h1>
         <p id="overlayText">Tap = rotate · Drag = move<br>Swipe down fast = drop · Swipe up = hold</p>
         <button id="startBtn">Play</button>
+        <p id="installHint">For full screen: open in <b>Safari</b>, tap <b>Share</b> → <b>Add to Home Screen</b>, then start Blockfall from the icon.</p>
       </div>
     </div>
     <aside>
@@ -92,10 +100,9 @@
     </aside>
   </main>
   <div id="controls">
-    <button data-act="left" aria-label="Move left">◀</button>
     <button data-act="rotate" aria-label="Rotate">⟳</button>
+    <button data-act="left" aria-label="Move left">◀</button>
     <button data-act="right" aria-label="Move right">▶</button>
-    <button data-act="soft" aria-label="Soft drop">▼</button>
     <button data-act="hard" aria-label="Hard drop">⤓</button>
   </div>
 </div>
@@ -622,8 +629,8 @@ boardCanvas.addEventListener('pointerup', endGesture);
 boardCanvas.addEventListener('pointercancel', e => { if (e.pointerId === gesture.id) gesture.active = false; });
 
 // ---------- On-screen buttons with auto-repeat ----------
-const actions = { left: () => move(-1), right: () => move(1), rotate, soft: softDrop, hard: hardDrop };
-const repeatable = new Set(['left', 'right', 'soft']);
+const actions = { left: () => move(-1), right: () => move(1), rotate, hard: hardDrop };
+const repeatable = new Set(['left', 'right']);
 
 document.querySelectorAll('#controls button').forEach(btn => {
   let delayTimer = null, repeatTimer = null;
@@ -639,7 +646,7 @@ document.querySelectorAll('#controls button').forEach(btn => {
     actions[act]();
     if (repeatable.has(act)) {
       delayTimer = setTimeout(() => {
-        repeatTimer = setInterval(actions[act], act === 'soft' ? 40 : 60);
+        repeatTimer = setInterval(actions[act], 60);
       }, 170);
     }
   });
@@ -673,6 +680,9 @@ window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 200));
 
 // ---------- Init ----------
+// Show the "Add to Home Screen" hint only when not running as an installed app
+const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+if (!isStandalone) document.documentElement.classList.add('browser');
 bestScore = readBest();
 score = 0; lines = 0; level = 1;
 updateHud();

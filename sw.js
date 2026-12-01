@@ -1,5 +1,5 @@
 // Service worker: caches all game files so Blockfall works offline.
-const CACHE_NAME = 'blockfall-v1';
+const CACHE_NAME = 'blockfall-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -20,21 +20,18 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
-// Cache first, then network; update the cache in the background.
+// Network first (always newest version when online), cache fallback when offline.
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then(cached => {
-      const network = fetch(event.request)
-        .then(response => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(event.request)
+      .then(response => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
